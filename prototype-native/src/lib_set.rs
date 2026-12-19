@@ -106,6 +106,24 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
                 set_clips_dir(&a, &store, &r, &p.to_string_lossy());
             });
         }
+        "pickmatugen" => {
+            let (w, store, r) = (a.as_weak(), store.clone(), r.clone());
+            crate::lib_pick::pick_file_ui("Matugen palette", "JSON", &["json"], move |p| {
+                let path = p.to_string_lossy().into_owned();
+                let msg = store.borrow_mut().set("theme_matugen_path", &path);
+                r();
+                if let (Some(a), Some(msg)) = (w.upgrade(), msg) {
+                    crate::toast(&a, msg);
+                }
+            });
+        }
+        "matugenreload" => {
+            let path = store.borrow().s("theme_matugen_path");
+            match crate::matugen::reload(&path) {
+                Ok(()) => r(),
+                Err(e) => crate::toast(a, e),
+            }
+        }
         "sortclips" => {
             // the files move on a worker
             let w = a.as_weak();

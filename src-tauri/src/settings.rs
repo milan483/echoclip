@@ -1052,8 +1052,8 @@ mod recording_tests {
     #[test]
     fn saving_keeps_the_windows_own_keys() {
         let mut v = serde_json::json!({"language": "de", "setup_done": true});
-        keep_other_keys(&mut v, r#"{"language": "", "lang_asked": true, "theme_rgb": ["accent"]}"#);
-        assert_eq!(v, serde_json::json!({"language": "de", "setup_done": true, "lang_asked": true, "theme_rgb": ["accent"]}));
+        keep_other_keys(&mut v, r#"{"language": "", "lang_asked": true, "theme_rgb": ["accent"], "theme_matugen_path": "C:\\Users\\tester\\AppData\\Roaming\\EchoClip\\matugen.json"}"#);
+        assert_eq!(v, serde_json::json!({"language": "de", "setup_done": true, "lang_asked": true, "theme_rgb": ["accent"], "theme_matugen_path": "C:\\Users\\tester\\AppData\\Roaming\\EchoClip\\matugen.json"}));
         keep_other_keys(&mut v, "not json");
         assert_eq!(v["language"], "de");
     }
