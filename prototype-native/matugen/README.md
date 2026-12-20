@@ -29,6 +29,120 @@ Generate a palette as usual, for example:
 
 Matugen writes both light and dark palettes to the configured JSON output.
 
+## KDE Material You Colors (KMYC)
+
+If you use KDE Material You Colors instead of Matugen, its Material 3 palette can be
+converted to the same Echo schema. Use your existing KMYC `on_change_hook` renderer;
+a second wallpaper watcher or Matugen installation is not needed.
+
+The adapter below uses the standard-library `json`, `os`, and `Path` imports. It assumes
+your renderer already defines `CONFIG_HOME`, `HEX_COLOR` (a `#[0-9a-fA-F]{6}` regular
+expression), and `TargetError` (a `ValueError` subclass). Add any missing imports, then
+the output path alongside your other targets:
+
+```python
+import json
+import os
+from pathlib import Path
+
+ECHOCLIP_OUTPUT = Path(
+    os.environ.get(
+        "KDE_PALETTE_ECHOCLIP_OUTPUT",
+        str(CONFIG_HOME / "EchoClip/matugen.json"),
+    )
+).expanduser()
+```
+
+Add this role mapping and serializer. KMYC uses camelCase Material 3 role names;
+Echo uses its own stable schema-v1 semantic names.
+
+```python
+ECHOCLIP_ROLE_MAP = (
+    ("bg", "surface"),
+    ("rail", "surfaceContainerLowest"),
+    ("panel", "surfaceContainerLow"),
+    ("panel2", "surfaceContainer"),
+    ("line", "outlineVariant"),
+    ("hover", "surfaceContainerHigh"),
+    ("text", "onSurface"),
+    ("muted", "onSurfaceVariant"),
+    ("dim", "outline"),
+    ("accent", "primary"),
+    ("accent2", "secondary"),
+    ("hi", "tertiary"),
+    ("on_accent", "onPrimary"),
+    ("on_hi", "onTertiary"),
+)
+ECHOCLIP_GRADIENT_ROLES = ("primaryContainer", "primary", "tertiary")
+
+
+def render_echoclip_palette(data: dict) -> bytes:
+    schemes = data.get("schemes") if isinstance(data, dict) else None
+    if not isinstance(schemes, dict):
+        raise TargetError("EchoClip: palette is missing schemes")
+
+    output = {"schema_version": 1}
+    for mode in ("light", "dark"):
+        palette = schemes.get(mode)
+        if not isinstance(palette, dict):
+            raise TargetError(f"EchoClip: palette is missing schemes.{mode}")
+
+        colours = {}
+        for echo_role, kde_role in ECHOCLIP_ROLE_MAP:
+            value = palette.get(kde_role)
+            if not isinstance(value, str) or not HEX_COLOR.fullmatch(value):
+                raise TargetError(
+                    f"EchoClip: missing or invalid M3 role {kde_role} in schemes.{mode}; "
+                    "expected #RRGGBB"
+                )
+            colours[echo_role] = value.lower()
+
+        gradient = []
+        for kde_role in ECHOCLIP_GRADIENT_ROLES:
+            value = palette.get(kde_role)
+            if not isinstance(value, str) or not HEX_COLOR.fullmatch(value):
+                raise TargetError(
+                    f"EchoClip: missing or invalid M3 role {kde_role} in schemes.{mode}; "
+                    "expected #RRGGBB"
+                )
+            gradient.append(value.lower())
+        colours["grad"] = gradient
+        output[mode] = colours
+
+    encoded = (json.dumps(output, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    if len(encoded) > 32 * 1024:
+        raise TargetError("EchoClip: generated palette exceeds Echo's 32 KiB file limit")
+    return encoded
+```
+
+In `prepare_targets(data)`, treat Echo as an optional target. Do not let an Echo-specific
+schema mismatch stop the other applications from receiving their themes:
+
+```python
+echoclip = None
+echoclip_skip = None
+try:
+    echoclip = render_echoclip_palette(data)
+except TargetError as exc:
+    echoclip_skip = f"EchoClip skipped: {exc}"
+
+# Keep the other existing targets in this list.
+targets = [
+    ("vice", VICE_OUTPUT, vice),
+    # ... the rest of your existing targets ...
+]
+if echoclip is not None:
+    targets.insert(1, ("echoclip", ECHOCLIP_OUTPUT, echoclip))
+
+# Initialize the skip list with the EchoClip warning, then append other skips.
+skips = [echoclip_skip] if echoclip_skip else []
+```
+
+Your existing hook's atomic target writer then writes `~/.config/EchoClip/matugen.json`.
+After a wallpaper palette update, press **Reload** in Echo's Matugen palette row to load
+the new file. If an Echo-specific role is missing or invalid, only the EchoClip target is
+skipped and the other targets can still update.
+
 ## Select the palette in Echo
 
 1. Open Settings → Appearance.
