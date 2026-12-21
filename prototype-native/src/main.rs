@@ -137,6 +137,7 @@ mod uiscale; // 11 Nov 2026: 1080p / 1440p look the same (Echo's own size on top
 mod tray;
 #[cfg(target_os = "linux")]
 mod linux; // ffmpeg lookup, Trash fallback, DnD tip, Flatpak first start, menu entry, pickers
+mod matugen;
 mod settings;
 mod sound_devs; // 10 Dec 2026: the output devices sound is recorded from (GitHub #6)
 mod sheets;
@@ -550,7 +551,16 @@ pub static HOVER_PLAY: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 fn apply_theme(a: &AppWindow, st: &settings::Store) {
     a.global::<Lib>().set_cols_max(st.s("lib_cols").parse::<i32>().unwrap_or(4).clamp(2, 6));
     HOVER_PLAY.store(st.b("hover_play"), std::sync::atomic::Ordering::Relaxed);
-    let p = settings::theme_vars(&st.s("theme"), &st.s("theme_accent"), &st.s("theme_bg"), &st.s("theme_hi"));
+    matugen::load_if_empty(&st.s("theme_matugen_path"));
+    let p = if st.s("theme") == "matugen" {
+        if let Some(palette) = matugen::current() {
+            settings::matugen_vars(if settings::system_light() { &palette.light } else { &palette.dark })
+        } else {
+            settings::theme_vars("system", &st.s("theme_accent"), &st.s("theme_bg"), &st.s("theme_hi"))
+        }
+    } else {
+        settings::theme_vars(&st.s("theme"), &st.s("theme_accent"), &st.s("theme_bg"), &st.s("theme_hi"))
+    };
     let t = a.global::<T>();
     t.set_bg(p.bg);
     t.set_rail(p.rail);
@@ -1525,7 +1535,14 @@ fn main() {
             s.set_qmin(qmin.into());
             s.set_qclip(qclip.into());
             s.set_qcliplbl(lbl.into());
-            s.set_themes(settings::theme_cards(&st.s("theme"), &st.s("theme_accent"), &st.s("theme_bg"), &st.s("theme_hi")));
+            let matugen_palette = matugen::current();
+            s.set_themes(settings::theme_cards(
+                &st.s("theme"),
+                &st.s("theme_accent"),
+                &st.s("theme_bg"),
+                &st.s("theme_hi"),
+                matugen_palette.as_ref(),
+            ));
             settings::apply(&m, &mut inner.borrow_mut(), boxes);
             setup::refresh(&a, &st);
             // the header pills follow the hotkeys

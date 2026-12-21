@@ -67,6 +67,69 @@ export struct ThemeCard {
     text: color,
 }
 
+// A separate final-row tile for the optional Matugen palette.
+component ThemeTile inherits Rectangle {
+    in property <ThemeCard> card;
+    in property <float> factor: 1;
+    callback picked(string);
+
+    border-radius: T.r-l;
+    border-width: root.card.on ? 2px : 1px;
+    border-color: root.card.on ? T.accent : tca.has-hover ? T.hover : T.line;
+    background: T.bg;
+
+    Rectangle {
+        x: 8px * root.factor;
+        y: 8px * root.factor;
+        width: parent.width - 16px * root.factor;
+        height: 62px * root.factor;
+        border-radius: T.r-l * root.factor / 2;
+        background: root.card.bg;
+        clip: true;
+        Rectangle {
+            x: 0;
+            width: parent.width * 0.26;
+            background: root.card.rail;
+            for i in 3: Rectangle {
+                x: 5px * root.factor;
+                y: (8px + i * 10px) * root.factor;
+                width: parent.width - 10px * root.factor;
+                height: 5px * root.factor;
+                border-radius: self.height / 2;
+                background: i == 0 ? root.card.accent : root.card.panel;
+            }
+        }
+        for i in 2: Rectangle {
+            x: parent.width * 0.26 + 8px * root.factor + i * (parent.width * 0.74 - 16px * root.factor) / 2;
+            y: 12px * root.factor;
+            width: (parent.width * 0.74 - 24px * root.factor) / 2;
+            height: 40px * root.factor;
+            border-radius: T.r-m * root.factor / 2;
+            background: root.card.panel;
+            Rectangle {
+                x: 5px * root.factor;
+                y: parent.height - 10px * root.factor;
+                width: parent.width * 0.5;
+                height: 4px * root.factor;
+                border-radius: self.height / 2;
+                background: i == 0 ? root.card.accent : root.card.text.with-alpha(0.3);
+            }
+        }
+    }
+    Text {
+        x: 10px;
+        y: 70px * root.factor + 6px;
+        text: root.card.name;
+        font-size: T.fs-s;
+        font-weight: (root.card.on ? 600 : 500) + T.fw;
+        color: root.card.on ? T.text : T.muted;
+    }
+    tca := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.picked(root.card.id); }
+    }
+}
+
 export global S {
     in property <[SNav]> nav;
     in property <string> sec: "hotkeys";
@@ -1072,8 +1135,11 @@ export component RowView inherits TouchArea {
             property <int> cols: self.fit >= 12 ? 12 : self.fit >= 8 ? 8 : self.fit >= 6 ? 6 : self.fit >= 4 ? 4 : self.fit;
             property <length> cw: (self.width - (self.cols - 1) * self.gap) / self.cols;
             property <length> ch: 70px * root.ts + 34px;
-            height: ceil(S.themes.length / self.cols) * (self.ch + self.gap) - self.gap;
+            property <int> grid_rows: ceil(24 / self.cols);
+            height: self.grid_rows * (self.ch + self.gap) - self.gap
+                + (S.themes.length > 24 ? self.ch + self.gap : 0);
             for c[i] in S.themes: Rectangle {
+                visible: i < 24;
                 x: mod(i, parent.cols) * (parent.cw + parent.gap);
                 y: floor(i / parent.cols) * (parent.ch + parent.gap);
                 width: parent.cw;
@@ -1133,6 +1199,15 @@ export component RowView inherits TouchArea {
                     mouse-cursor: pointer;
                     clicked => { S.set("theme", c.id); }
                 }
+            }
+            if S.themes.length > 24: ThemeTile {
+                x: 0;
+                y: parent.grid_rows * (parent.ch + parent.gap);
+                width: parent.cw;
+                height: parent.ch;
+                card: S.themes[24];
+                factor: root.ts;
+                picked(id) => { S.set("theme", id); }
             }
         }
         // What's using space: stacked bar + legend
